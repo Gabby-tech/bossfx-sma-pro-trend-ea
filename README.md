@@ -2,12 +2,30 @@
 
 An automated trading system (Expert Advisor) for MetaTrader 5, written in MQL5. It trades simple-moving-average crossovers — but the interesting engineering is everything wrapped around the signal: layered risk controls designed so that no single bad day, bad spread, or broker quirk can do outsized damage.
 
+**Live on the [MQL5 Market](https://www.mql5.com/en/market/product/174970)** · Research sibling: the [Python backtesting framework](https://github.com/Boss-fx/bossfx-sma-bot_) · Part of [BossFx](https://github.com/Boss-fx)
+
 > Markets punish bugs with real money. This codebase treats risk management as the primary feature and the entry signal as almost incidental — which is the correct priority order for automated trading.
 
 ## Strategy
 
 - **Signal:** fast SMA (default 10) crossing the slow SMA (default 30), long on bullish cross, short on bearish cross. MA method and applied price are configurable inputs.
 - **One position at a time** per symbol, isolated by magic number so the EA never touches trades it didn't open.
+
+## How a bar is processed
+
+Every risk gate runs *before* the signal is even considered — the entry is the last thing that matters, not the first.
+
+```mermaid
+flowchart TD
+    BAR["New bar"] --> SES{"Session + spread<br/>filters pass?"}
+    SES -- no --> SKIP["No new trade"]
+    SES -- yes --> CB{"Daily-loss + max-trades<br/>circuit breaker OK?"}
+    CB -- no --> SKIP
+    CB -- yes --> X{"SMA crossover?"}
+    X -- no --> MANAGE["Manage open position<br/>(trailing stop, in profit only)"]
+    X -- yes --> SIZE["Percent-risk sizing →<br/>margin check → broker stop-level validation"]
+    SIZE --> ORD["Place order<br/>(one position/symbol, by magic number)"]
+```
 
 ## Risk management (the actual point of this project)
 
