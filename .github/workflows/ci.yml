@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    name: MQL5 source validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check MQL5 files exist and are non-empty
+        run: |
+          count=$(find . -name '*.mq5' -o -name '*.mqh' | wc -l)
+          echo "Found $count MQL5 source file(s)"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No MQL5 source files found"
+            exit 1
+          fi
+          for f in $(find . -name '*.mq5' -o -name '*.mqh'); do
+            if [ ! -s "$f" ]; then
+              echo "::error::Empty source file: $f"
+              exit 1
+            fi
+            echo "✓ $f ($(wc -l < "$f") lines)"
+          done
+
+      - name: Check for required safety mechanisms
+        run: |
+          ea="BossFx_SMA_Pro_Trend_EA_v2.mq5"
+          missing=0
+          for pattern in "StopLoss" "TakeProfit" "MaxDailyLoss" "OrderSend" "OnTick" "OnInit"; do
+            if ! grep -q "$pattern" "$ea"; then
+              echo "::warning::Missing expected pattern: $pattern"
+              missing=$((missing + 1))
+            else
+              echo "✓ Found: $pattern"
+            fi
+          done
+          if [ "$missing" -gt 2 ]; then
+            echo "::error::Too many missing safety patterns ($missing)"
+            exit 1
+          fi
+
+      - name: Check encoding (UTF-8 / ASCII)
+        run: |
+          for f in $(find . -name '*.mq5' -o -name '*.mqh'); do
+            enc=$(file -b --mime-encoding "$f")
+            if [[ "$enc" != "us-ascii" && "$enc" != "utf-8" ]]; then
+              echo "::warning::Unexpected encoding for $f: $enc"
+            else
+              echo "✓ $f: $enc"
+            fi
+          done
+
+  docs:
+    name: Documentation check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify README exists
+        run: |
+          if [ ! -f README.md ]; then
+            echo "::error::README.md is missing"
+            exit 1
+          fi
+          echo "✓ README.md present ($(wc -l < README.md) lines)"
+
+      - name: Verify LICENSE exists
+        run: |
+          if [ ! -f LICENSE ]; then
+            echo "::warning::LICENSE file is missing"
+          else
+            echo "✓ LICENSE present"
+          fi
